@@ -1,0 +1,72 @@
+name: 每日英语单词推送
+
+on:
+  # 每天早上9点（北京时间）自动推送
+  schedule:
+    - cron: '0 1 * * *'  # UTC时间1点 = 北京时间9点
+    - cron: '30 2 * * *' # 添加备用时间点，UTC 2:30 = 北京时间 10:30
+  
+  # 允许手动触发（用于测试）
+  workflow_dispatch:
+
+  # 推送到main分支时触发（用于测试）
+  push:
+    branches: [ main ]
+    paths:
+      - 'main.py'
+      - 'word_data_source.py'
+      - 'feishu_sender.py'
+      - 'requirements.txt'
+
+jobs:
+  push-words:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+      
+      - name: 设置Python环境
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+      
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      
+      - name: 创建环境变量文件
+        env:
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_USER_OPEN_ID: ${{ secrets.FEISHU_USER_OPEN_ID }}
+          PUSH_TIME: ${{ secrets.PUSH_TIME || '09:00' }}
+          WORDS_SOURCE: local
+        run: |
+          cat > .env << EOF
+          FEISHU_APP_ID=${FEISHU_APP_ID}
+          FEISHU_APP_SECRET=${FEISHU_APP_SECRET}
+          FEISHU_USER_OPEN_ID=${FEISHU_USER_OPEN_ID}
+          PUSH_TIME=${PUSH_TIME}
+          WORDS_SOURCE=${WORDS_SOURCE}
+          EOF
+      
+      - name: 推送今日单词
+        env:
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_USER_OPEN_ID: ${{ secrets.FEISHU_USER_OPEN_ID }}
+        run: |
+          echo "开始推送每日单词..."
+          python github_action_runner.py
+          echo "推送完成"
+      
+      - name: 上传日志
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: push-log-${{ github.run_number }}
+          path: |
+            *.log
+          retention-days: 30
